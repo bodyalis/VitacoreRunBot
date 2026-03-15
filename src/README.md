@@ -2,13 +2,6 @@
 
 Telegram bot (Worker Service on .NET 8) with EF Core + PostgreSQL + Quartz.
 
-## Configuration model
-
-Project follows 12-factor style configuration:
-- Non-sensitive defaults live in `appsettings.json` and `appsettings.Development.json`.
-- Sensitive and deployment-specific values are provided via environment variables.
-- Do not commit real secrets into repository files.
-
 ## Quick start (Docker Compose)
 
 1. Create env file:
@@ -55,3 +48,42 @@ dotnet run --project .\VitacoreRunBot.csproj
 ## Security note
 
 If any real token/password was previously committed, rotate credentials and invalidate the old token.
+
+## Automatic production deploy (GitHub Actions)
+
+This repository now includes a CI/CD workflow at `.github/workflows/deploy-prod.yml`.
+
+How it works:
+- On push to `main`, GitHub Actions builds Docker image and pushes it to GHCR.
+- Then it connects to your server over SSH and runs deploy commands.
+- Bot container is recreated from the new image tag.
+
+### 1) Prepare server once
+
+1. Clone repository on the production server.
+2. Create `.env` from `.env.example` and set real values (`BOT_TOKEN`, DB password, etc.).
+3. Make sure Docker + Docker Compose plugin are installed.
+4. Run first start manually:
+   - `BOT_IMAGE=ghcr.io/<owner>/<repo>:latest docker compose -f docker-compose.prod.yml up -d`
+
+### 2) Configure GitHub repository secrets
+
+Required GitHub Actions secrets:
+- `PROD_HOST` - production server hostname/IP.
+- `PROD_USER` - SSH username.
+- `PROD_SSH_KEY` - private SSH key (PEM/OpenSSH) with access to server.
+- `PROD_PORT` - SSH port (usually `22`).
+- `PROD_APP_PATH` - absolute path on server where repo is cloned.
+- `GHCR_USERNAME` - username that can pull GHCR image on server.
+- `GHCR_TOKEN` - token with `read:packages` for GHCR pull.
+
+### 3) Trigger deploy
+
+- Push to `main` branch, or
+- Start workflow manually via `workflow_dispatch`.
+
+The deploy step runs:
+- `docker compose -f docker-compose.prod.yml pull bot`
+- `docker compose -f docker-compose.prod.yml up -d bot`
+
+If you want blue-green/canary deploy later, this setup can be extended without changing application code.
