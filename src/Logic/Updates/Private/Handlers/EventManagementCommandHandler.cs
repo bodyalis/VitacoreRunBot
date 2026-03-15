@@ -206,7 +206,24 @@ public sealed class EventManagementCommandHandler(
             return;
         }
 
-        var options = eventEntity.Options.Select(x => new InputPollOption(x)).ToList();
+        var options = (eventEntity.Options ?? [])
+            .Where(option => !string.IsNullOrWhiteSpace(option))
+            .Select(option => option.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .Select(option => new InputPollOption(option))
+            .ToList();
+
+        if (string.IsNullOrWhiteSpace(eventEntity.Question) || options.Count < 2)
+        {
+            logger.LogWarning(
+                "Publish-now rejected for event {EventId}: invalid poll data (question/options).",
+                eventEntity.Id);
+            await botClient.SendMessage(
+                message.Chat.Id,
+                "Нельзя опубликовать событие: у опроса должен быть непустой вопрос и минимум 2 непустых варианта ответа.",
+                cancellationToken: cancellationToken);
+            return;
+        }
 
         for (var attempt = 1; attempt <= 2; attempt++)
         {
